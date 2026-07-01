@@ -1,4 +1,3 @@
-import re
 from html.parser import HTMLParser
 from schemas.response import ExtractedQuestion
 
@@ -26,6 +25,28 @@ def _strip_html(html: str) -> str:
     return s.get_text()
 
 
+def _safe_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _question_component_count(item: dict) -> int:
+    return sum(
+        1
+        for comp in item.get("components", [])
+        if isinstance(comp, dict) and comp.get("type") == "question"
+    )
+
+
+def _get_attempt_any(item: dict) -> int:
+    compulsory = _safe_int(item.get("compulsory_question"), 0)
+    if compulsory > 0:
+        return compulsory
+    return _safe_int(item.get("mandatory_question"), 0)
+
+
 # ── Hint extractors ───────────────────────────────────────────────────────────
 
 def _get_answer_hint(question_data: dict) -> str:
@@ -42,7 +63,7 @@ def _get_answer_hint_image_url(question_data: dict) -> str:
 
 def parse_exam_json(data: list[dict]) -> list[ExtractedQuestion]:
     questions: list[ExtractedQuestion] = []
-    section_counter = 0
+    top_level_counter = 0
 
     for item in data:
         item_type = item.get("type", "")
@@ -51,8 +72,8 @@ def parse_exam_json(data: list[dict]) -> list[ExtractedQuestion]:
             continue
 
         if item_type == "section":
-            section_counter += 1
-            section_label = f"Q{section_counter}"
+            top_level_counter += 1
+            section_label = f"Q{top_level_counter}"
 
             for comp in item.get("components", []):
                 if comp.get("type") != "question":
@@ -90,8 +111,12 @@ def parse_exam_json(data: list[dict]) -> list[ExtractedQuestion]:
                 )
 
         elif item_type == "question":
+            top_level_counter += 1
             seq = item.get("question_sequence", "").strip()
-            q_no = f"Q{seq}" if seq else f"Q{section_counter + 1}"
+            if seq:
+                q_no = f"Q{seq}"
+            else:
+                q_no = f"Q{top_level_counter}"
 
             question_id = str(item.get("questionid", "") or "").strip() or None
 
@@ -124,14 +149,18 @@ def parse_exam_json(data: list[dict]) -> list[ExtractedQuestion]:
 
 def parse_section_rules(data: list[dict]) -> list[dict]:
     rules = []
-    section_counter = 0
+    top_level_counter = 0
     for item in data:
         if item.get("type") == "section":
-            section_counter += 1
+            top_level_counter += 1
+            component_count = _question_component_count(item)
+            total_questions = _safe_int(item.get("total_question"), 0)
             rules.append({
-                "section": f"Q{section_counter}",
+                "section": f"Q{top_level_counter}",
                 "name": item.get("name", item.get("section", "")),
-                "total_questions": int(item.get("total_question") or 0),
-                "attempt_any": int(item.get("mandatory_question") or 0),
+                "total_questions": component_count or total_questions,
+                "attempt_any": _get_attempt_any(item),
             })
+        elif item.get("type") == "question":
+            top_level_counter += 1
     return rules

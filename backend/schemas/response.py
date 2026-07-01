@@ -5,7 +5,7 @@ from typing import List, Optional
 # ── Response Schemas ──────────────────────────────────────────────────────────
 
 class QuestionResult(BaseModel):
-    question_id: Optional[str] = None            # uniqueid from ERP JSON
+    question_id: Optional[str] = None
     question_no: str
     question_text: Optional[str] = None
     score: float
@@ -20,7 +20,7 @@ class QuestionResult(BaseModel):
 
 
 class ReviewQuestion(BaseModel):
-    question_id: Optional[str] = None            # uniqueid from ERP JSON
+    question_id: Optional[str] = None
     question_no: str
     reason: str
 
@@ -45,7 +45,7 @@ class EvaluationResponse(BaseModel):
 # ── Internal Schemas ──────────────────────────────────────────────────────────
 
 class ExtractedQuestion(BaseModel):
-    question_id: Optional[str] = None            # uniqueid from ERP JSON
+    question_id: Optional[str] = None
     question_no: str
     question: str
     marks: float

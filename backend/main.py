@@ -7,7 +7,7 @@ app = FastAPI(
     description="""
 ## AI-Powered Answer Sheet Evaluation Module
 
-Automatically evaluate handwritten student answer sheets using Google Gemini AI.
+Automatically evaluate handwritten student answer sheets using OpenRouter AI models.
 
 ### How it works
 1. Upload a **Question Paper** (PDF or Image)

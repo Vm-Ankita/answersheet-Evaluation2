@@ -1,8 +1,6 @@
-import json
-import re
-from google.genai import types
-from utils.gemini_client import get_gemini_client, MODEL, generate_with_retry
+from utils.openrouter_client import get_openrouter_client, MODEL, Part, generate_with_retry
 from utils.file_helper import get_mime_type
+from utils.json_helper import parse_json_object
 from schemas.response import ExtractedQuestion
 
 
@@ -22,12 +20,16 @@ Return ONLY a valid JSON object in this exact format (no markdown, no extra text
 Rules:
 - Extract every question, including sub-questions (Q1a, Q1b, etc.)
 - Include exact marks for each question
+- Preserve the visible question numbering exactly and consistently
+- Do not assume any subject, university, or discipline
+- If a question contains or refers to a diagram, table, graph, formula, code block, case data, or image-based prompt, include that context in the question text
+- Do not invent questions or marks
 - Return ONLY the JSON, nothing else
 """
 
 
 def extract_questions(file_path: str) -> list[ExtractedQuestion]:
-    client = get_gemini_client()
+    client = get_openrouter_client()
 
     with open(file_path, "rb") as f:
         file_bytes = f.read()
@@ -37,14 +39,10 @@ def extract_questions(file_path: str) -> list[ExtractedQuestion]:
     response = generate_with_retry(
         client, MODEL,
         contents=[
-            types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
-            types.Part.from_text(text=QUESTION_EXTRACTION_PROMPT),
+            Part.from_bytes(data=file_bytes, mime_type=mime_type),
+            Part.from_text(text=QUESTION_EXTRACTION_PROMPT),
         ],
     )
 
-    raw_text = response.text.strip()
-    raw_text = re.sub(r"^```(?:json)?\s*", "", raw_text)
-    raw_text = re.sub(r"\s*```$", "", raw_text)
-
-    data = json.loads(raw_text)
+    data = parse_json_object(response.text)
     return [ExtractedQuestion(**q) for q in data.get("questions", [])]

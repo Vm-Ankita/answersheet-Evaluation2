@@ -1,11 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
 venv/
 .venv/
 env/
 
+# Environment files
 .env
+*.env
+!*.env.example
 backend/.env
 
-__pycache__/
-*.pyc
-
+# Runtime uploads
 uploads/
+backend/uploads/
+
+# Tooling / OS
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store

@@ -4,8 +4,8 @@ Run this after starting the server: uvicorn main:app --reload
 
 Usage:
     python test_api.py
-    python test_api.py --with-key        # Include answer key
     python test_api.py --url http://...  # Custom server URL
+    OPENROUTER_API_KEY=sk-or-... python test_api.py --qp questions.pdf --as answers.pdf
 """
 
 import argparse
@@ -21,7 +21,7 @@ BASE_URL = "http://localhost:8000"
 def create_sample_files():
     """Create minimal sample text files for testing (not real PDFs)."""
     # In real usage, you'd pass actual PDF/image files
-    # For testing, we use text files saved as .txt (won't work with Gemini Vision)
+    # For testing, we use text files saved as .txt (won't work with multimodal OCR)
     # This is just to verify the API endpoint structure
 
     print("⚠️  Note: For real testing, use actual PDF or image files.")
@@ -41,7 +41,7 @@ def test_health(base_url: str):
         return False
 
 
-def test_evaluate(base_url: str, qp_path: str, as_path: str, ak_path: str = None):
+def test_evaluate(base_url: str, qp_path: str, as_path: str, api_key: str, model: str, ak_path: str = None):
     print("Testing /api/evaluate endpoint...")
 
     with open(qp_path, "rb") as qp, open(as_path, "rb") as ans:
@@ -49,13 +49,17 @@ def test_evaluate(base_url: str, qp_path: str, as_path: str, ak_path: str = None
             "question_paper": (os.path.basename(qp_path), qp, "application/pdf"),
             "answer_sheet": (os.path.basename(as_path), ans, "application/pdf"),
         }
+        data = {
+            "openrouter_api_key": api_key,
+            "model": model,
+        }
 
         if ak_path:
             with open(ak_path, "rb") as ak:
                 files["answer_key"] = (os.path.basename(ak_path), ak, "application/pdf")
-                r = requests.post(f"{base_url}/api/evaluate", files=files)
+                r = requests.post(f"{base_url}/api/evaluate", files=files, data=data)
         else:
-            r = requests.post(f"{base_url}/api/evaluate", files=files)
+            r = requests.post(f"{base_url}/api/evaluate", files=files, data=data)
 
     if r.status_code == 200:
         result = r.json()
@@ -94,9 +98,15 @@ if __name__ == "__main__":
     parser.add_argument("--qp", required=True, help="Path to question paper PDF/image")
     parser.add_argument("--as", dest="ans", required=True, help="Path to student answer sheet PDF/image")
     parser.add_argument("--ak", default=None, help="Path to answer key PDF/image (optional)")
+    parser.add_argument("--openrouter-api-key", default=os.getenv("OPENROUTER_API_KEY"), help="OpenRouter key for this request")
+    parser.add_argument("--model", default="google/gemini-2.5-flash", help="Allowed OpenRouter model id")
     args = parser.parse_args()
+
+    if not args.openrouter_api_key:
+        print("❌ Provide --openrouter-api-key or set OPENROUTER_API_KEY in your shell.")
+        sys.exit(1)
 
     if not test_health(args.url):
         sys.exit(1)
 
-    test_evaluate(args.url, args.qp, args.ans, args.ak)
+    test_evaluate(args.url, args.qp, args.ans, args.openrouter_api_key, args.model, args.ak)

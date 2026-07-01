@@ -9,7 +9,9 @@ import logging
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request
 from typing import Optional
 
+from config.models import DEFAULT_MODEL, is_allowed_model, list_allowed_models
 from utils.file_helper import validate_file_extension, save_upload, cleanup_file
+from utils.openrouter_client import reset_openrouter_request_config, set_openrouter_request_config
 from services.question_paper_service import extract_questions
 from services.answer_sheet_service import extract_answers
 from services.answer_key_service import extract_answer_key
@@ -41,6 +43,8 @@ def _is_real_str(s) -> bool:
 async def evaluate(
     request: Request,
     answer_sheet: UploadFile = File(..., description="Student answer sheet PDF or image (required)"),
+    openrouter_api_key: str = Form(..., description="Institute OpenRouter API key for this request"),
+    model: str = Form(DEFAULT_MODEL, description="Allowed OpenRouter model id selected by the client"),
     exam_json: Optional[str] = Form(None, description="ERP exam JSON string (use this OR question_paper file)"),
 ):
     """
@@ -63,6 +67,8 @@ async def evaluate(
     real_question_paper = form.get("question_paper")
     real_answer_key = form.get("answer_key")
     real_exam_json = form.get("exam_json")
+    real_openrouter_api_key = form.get("openrouter_api_key")
+    real_model = str(form.get("model") or DEFAULT_MODEL).strip()
 
     qp_provided = _is_real_file(real_question_paper)
     ak_provided = _is_real_file(real_answer_key)
@@ -73,6 +79,12 @@ async def evaluate(
     if not _is_real_file(real_answer_sheet):
         raise HTTPException(status_code=400, detail="'answer_sheet' file is required.")
 
+    if not isinstance(real_openrouter_api_key, str) or not real_openrouter_api_key.strip():
+        raise HTTPException(status_code=400, detail="'openrouter_api_key' is required.")
+
+    if not is_allowed_model("answer_sheet_evaluation", real_model):
+        raise HTTPException(status_code=400, detail=f"Model '{real_model}' is not allowed for answer sheet evaluation.")
+
     if not qp_provided and not ej_provided:
         raise HTTPException(status_code=400, detail="Provide either 'question_paper' (file) or 'exam_json' (JSON string).")
 
@@ -81,7 +93,9 @@ async def evaluate(
 
     session_id = str(uuid.uuid4())[:8]
     saved_files = []
+    openrouter_tokens = set_openrouter_request_config(real_openrouter_api_key.strip(), real_model)
     logger.info(f"Session: {session_id}")
+    logger.info(f"Using OpenRouter model: {real_model}")
 
     try:
         # ── Save answer sheet ─────────────────────────────────────────────────
@@ -185,9 +199,19 @@ async def evaluate(
         raise HTTPException(status_code=500, detail=f"Evaluation failed: {str(e)}")
 
     finally:
+        reset_openrouter_request_config(openrouter_tokens)
         for fp in saved_files:
             cleanup_file(fp)
         logger.info(f"Session {session_id} cleanup done.")
+
+
+@router.get("/evaluate/models")
+def get_evaluation_models():
+    """Models the client may show in its answer-sheet-evaluation dropdown."""
+    return {
+        "default_model": DEFAULT_MODEL,
+        "models": list_allowed_models("answer_sheet_evaluation"),
+    }
 
 
 @router.post("/evaluate/parse-questions")
